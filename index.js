@@ -25,7 +25,7 @@ const llm = new ChatGroq({
 
 
 
-// read the PDF file and convert it to text
+// text extraction from the pdf file........
 const  upload = async () =>{
     const pdfPath = "./knowledge.pdf";
     const buffer = fs.readFileSync(pdfPath);
