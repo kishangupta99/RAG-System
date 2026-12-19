@@ -3,13 +3,19 @@ import dotenv from "dotenv";
 import { ChatGroq } from "@langchain/groq";
 import fs from "fs";
 import { PDFParse } from "pdf-parse";
+import { RecursiveCharacterTextSplitter } from "@langchain/textsplitters";
+
+import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
+import { TaskType } from "@google/generative-ai";
+//import { QdrantClient } from "@qdrant/js-client-rest";
+import { QdrantVectorStore } from "@langchain/qdrant";
 
 
 
 dotenv.config();
 const app = express();
 app.use(express.json());
-
+ 
 
 const PORT = process.env.PORT || 6000;
 
@@ -24,16 +30,64 @@ const llm = new ChatGroq({
 })
 
 
+const embeddings = new GoogleGenerativeAIEmbeddings({
+    model: "gemini-embedding-001",
+    apiKey: process.env.GOOGLE_API_KEY,
+    taskType: "RETRIEVAL_DOCUMENT",
+});
+
+
+const vectorStore = await QdrantVectorStore.fromExistingCollection(embeddings, {
+  url: process.env.QDRANT_URL,
+  collectionName: "grocery-store",
+});
+
+
+
 
 // text extraction from the pdf file........
-const  upload = async () =>{
-    const pdfPath = "./knowledge.pdf";
-    const buffer = fs.readFileSync(pdfPath);
-    const pdfResult = new PDFParse({data: buffer});
-    const text = await pdfResult.getText();
-    console.log(text);
-}
-upload();
+const upload = async () => {
+    try {
+        const pdfPath = "./knowledge.pdf";
+
+        const buffer = fs.readFileSync(pdfPath);
+
+        const pdfResult = new PDFParse({ data: buffer });
+
+        const result = await pdfResult.getText();
+
+        const text = result.text;
+
+        const splitter = new RecursiveCharacterTextSplitter({
+            chunkSize: 500,
+            chunkOverlap: 100,
+        });
+
+        const docs = await splitter.createDocuments([text]);
+
+        console.log("Total chunks:", docs.length);
+
+        // Test embeddings
+        const testEmbedding = await embeddings.embedQuery("Hello world");
+
+        console.log("Embedding length:", testEmbedding.length);
+        console.log("Embedding sample:", testEmbedding.slice(0, 5));
+
+        if (!testEmbedding.length) {
+            throw new Error("Embedding generation returned an empty vector");
+        }
+
+        // Upload documents
+        await vectorStore.addDocuments(docs);
+
+        console.log("Documents successfully stored in Qdrant!");
+
+        // await pdfResult.destroy();
+
+    } catch (error) {
+        console.error("PDF Upload Error:", error);
+    }
+};
 
 
 
