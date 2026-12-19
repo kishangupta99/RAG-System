@@ -9,6 +9,11 @@ import { GoogleGenerativeAIEmbeddings } from "@langchain/google-genai";
 import { TaskType } from "@google/generative-ai";
 //import { QdrantClient } from "@qdrant/js-client-rest";
 import { QdrantVectorStore } from "@langchain/qdrant";
+import {
+    SystemMessage,
+    HumanMessage
+} from "@langchain/core/messages";
+
 
 
 
@@ -92,6 +97,8 @@ const upload = async () => {
 
 
 
+
+
 // AI route
 app.post("/ai", async (req, res) => {
     try {
@@ -104,12 +111,33 @@ app.post("/ai", async (req, res) => {
             });
         }
 
-        const response = await llm.invoke(input);
+        const docs = await vectorStore.similaritySearch(input, 5);
+        const context = docs.map((d) => d.pageContent).join("\n");
+
+        const response = await llm.invoke([
+    new SystemMessage(`You are a RAG AI assistant.
+
+STRICT RULES:
+- Answer ONLY from context
+- Do not use outside knowledge
+- If answer not found say:
+  "I don't know from uploaded PDF."
+
+Context:
+${context}`),
+
+new HumanMessage(input)
+]);
+
+console.log(response);
+
+
+        // const response = await llm.invoke(input);
 
         return res.status(200).json({
             success: true,
             ai: response.content ?? ""
-        });
+        }); 
 
     } catch (error) {
         console.error(error);
@@ -120,6 +148,10 @@ app.post("/ai", async (req, res) => {
         });
     }
 });
+
+
+
+
 
 // Home route
 app.get("/", (req, res) => {
